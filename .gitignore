@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Jupyter / Notebooks
+.ipynb_checkpoints/
+
+# Datos crudos pesados y archivos temporales
+data/raw/
+*.parquet
+*.zip
+*.tmp
+
+# Sistema operativo / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
