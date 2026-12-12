@@ -1,22 +1,30 @@
-# Python
-__pycache__/
-*.py[cod]
-*$py.class
+# Entornos virtuales y caché de Python
 .venv/
 venv/
 env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
 
-# Jupyter / Notebooks
-.ipynb_checkpoints/
-
-# Datos crudos pesados y archivos temporales
-data/raw/
+# Archivos de datos crudos y pesados (NO subir a GitHub)
 *.parquet
 *.zip
-*.tmp
+*.gz
+data/raw/
 
-# Sistema operativo / IDE
+# Cachés intermedias generadas por los scripts anuales (v2.5 / v3.0)
+data/processed/_cache_*/
+_cache_*/
+*.tmp
+*.temp
+
+# Variables de entorno, logs y sistema operativo
+.env
+*.log
 .DS_Store
 Thumbs.db
+
+# IDEs / Editores
 .vscode/
 .idea/
