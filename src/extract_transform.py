@@ -61,16 +61,15 @@ def get_taxi_hourly(year: int, month: int) -> pd.DataFrame:
     return df_taxi
 
 
-def get_mta_hourly(year: int, month: int, limit: int = 100_000) -> pd.DataFrame:
+def get_mta_hourly(year: int, month: int) -> pd.DataFrame:
     """Extrae y agrega por hora del día el flujo de pasajeros del subte MTA.
 
-    Consulta la API Socrata de NY Open Data filtrando por el rango completo del
-    mes solicitado y procesa la agregación en memoria con DuckDB.
+    Consulta la API Socrata de NY Open Data agregando directamente en servidor
+    por hora del día sobre el rango completo del mes solicitado.
 
     Args:
         year: Año de análisis (ej. 2024).
         month: Mes de análisis (1-12).
-        limit: Límite de registros por consulta a la API Socrata.
 
     Returns:
         DataFrame ordenado por hora_del_dia (0-23) con total_pasajeros_subte y
@@ -81,8 +80,14 @@ def get_mta_hourly(year: int, month: int, limit: int = 100_000) -> pd.DataFrame:
     end_ts = f"{year}-{month:02d}-{last_day:02d}T23:59:59"
 
     params = {
+        "$select": (
+            "date_extract_hh(transit_timestamp) AS hora_del_dia, "
+            "sum(ridership) AS total_pasajeros_subte, "
+            "count(distinct station_complex) AS estaciones_activas"
+        ),
         "$where": f"transit_timestamp >= '{start_ts}' AND transit_timestamp <= '{end_ts}'",
-        "$limit": limit,
+        "$group": "date_extract_hh(transit_timestamp)",
+        "$order": "hora_del_dia",
     }
 
     response = requests.get(MTA_SOCRATA_URL, params=params, timeout=60)
@@ -94,24 +99,11 @@ def get_mta_hourly(year: int, month: int, limit: int = 100_000) -> pd.DataFrame:
             f"La API de MTA no devolvió registros para {year}-{month:02d}."
         )
 
-    df_raw = pd.DataFrame(records)
-
-    query = """
-    SELECT
-        CAST(EXTRACT(HOUR FROM CAST(transit_timestamp AS TIMESTAMP)) AS INTEGER) AS hora_del_dia,
-        CAST(SUM(CAST(ridership AS DOUBLE)) AS BIGINT) AS total_pasajeros_subte,
-        COUNT(DISTINCT station_complex) AS estaciones_activas
-    FROM df_raw
-    GROUP BY hora_del_dia
-    ORDER BY hora_del_dia;
-    """
-
-    con = duckdb.connect()
-    try:
-        con.register("df_raw", df_raw)
-        df_mta = con.execute(query).df()
-    finally:
-        con.close()
+    df_mta = pd.DataFrame(records)
+    df_mta["hora_del_dia"] = df_mta["hora_del_dia"].astype(int)
+    df_mta["total_pasajeros_subte"] = df_mta["total_pasajeros_subte"].astype(float).round().astype("int64")
+    df_mta["estaciones_activas"] = df_mta["estaciones_activas"].astype(int)
+    df_mta = df_mta.sort_values("hora_del_dia").reset_index(drop=True)
 
     return df_mta
 

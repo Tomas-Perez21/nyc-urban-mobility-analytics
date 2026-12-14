@@ -190,17 +190,22 @@ def extract_monthly_taxi_daily(year: int, month: int, cbd_ids_sql: str, tmp_dir:
                 2
             ) AS velocidad_prom_resto_kmh,
 
-            ROUND(AVG(CASE WHEN segmento = 'CBD_Tarifado' THEN fare_amount END), 2) AS fare_prom_cbd_usd,
-            ROUND(AVG(CASE WHEN segmento = 'CBD_Tarifado' THEN tip_amount END), 2) AS tip_prom_cbd_usd,
+            ROUND(AVG(fare_amount) FILTER (WHERE segmento = 'CBD_Tarifado' AND fare_amount > 0), 2) AS fare_prom_cbd_usd,
+            ROUND(AVG(tip_amount) FILTER (WHERE segmento = 'CBD_Tarifado' AND fare_amount > 0), 2) AS tip_prom_cbd_usd,
             ROUND(
-                SUM(CASE WHEN segmento = 'CBD_Tarifado' AND fare_amount > 0 THEN tip_amount ELSE 0 END) /
-                NULLIF(SUM(CASE WHEN segmento = 'CBD_Tarifado' AND fare_amount > 0 THEN fare_amount ELSE 0 END), 0) * 100,
+                SUM(tip_amount) FILTER (WHERE segmento = 'CBD_Tarifado' AND fare_amount > 0) /
+                NULLIF(SUM(fare_amount) FILTER (WHERE segmento = 'CBD_Tarifado' AND fare_amount > 0), 0) * 100,
                 2
             ) AS tip_pct_fare_cbd,
+            ROUND(
+                COUNT(*) FILTER (WHERE segmento = 'CBD_Tarifado' AND COALESCE(fare_amount, 0) <= 0) * 100.0 /
+                NULLIF(COUNT(*) FILTER (WHERE segmento = 'CBD_Tarifado'), 0),
+                2
+            ) AS pct_viajes_cbd_sin_tarifa,
             ROUND(SUM(CASE WHEN segmento = 'CBD_Tarifado' THEN cbd_fee ELSE 0 END), 2) AS cbd_fee_recaudado_cbd_usd,
             ROUND(SUM(cbd_fee), 2) AS cbd_fee_recaudado_total_usd,
             ROUND(SUM(CASE WHEN segmento = 'CBD_Tarifado' THEN total_amount ELSE 0 END), 2) AS facturacion_bruta_cbd_usd,
-            ROUND(AVG(CASE WHEN segmento = 'CBD_Tarifado' THEN total_amount END), 2) AS ticket_prom_cbd_usd
+            ROUND(AVG(total_amount) FILTER (WHERE segmento = 'CBD_Tarifado' AND fare_amount > 0), 2) AS ticket_prom_cbd_usd
         FROM base
         GROUP BY fecha
         ORDER BY fecha

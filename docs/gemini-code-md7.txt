@@ -1,0 +1,35 @@
+# Especificación Técnica: Visualizaciones Anuales y Actualización Final del README.md
+
+## 1. Objetivo
+Generar las figuras ejecutivas de la serie anual completa (**2024 vs. 2025 — 731 días**) utilizando exclusivamente los datasets ya procesados en `data/processed/` (`annual_taxi_vs_apps_2024_2025.csv`, `annual_multimodal_weather_2024_2025.csv` y `did_model_results_2024_2025.csv`), y actualizar el `README.md` aplicando las reglas de rigor metodológico y redacción precisa.
+
+**IMPORTANTE:** No descargar ni reprocesar archivos Parquet remotos de TLC, y no sobrescribir los gráficos existentes de la v1.0 (`cruce_multimodal_2024_01.png`, `cruce_taxi_vs_mta_2024_01.png` —ya regenerados sin truncamiento—) ni de la v2.0 (`v2_impacto_financiero_taxi_cbd.png`, `v2_sustitucion_modal_clima.png`).
+
+---
+
+## 2. Visualizaciones Anuales (`src/plot_annual_series_2024_2025.py`)
+Crear un script nuevo que lea `data/processed/annual_taxi_vs_apps_2024_2025.csv`, `data/processed/annual_multimodal_weather_2024_2025.csv` y `data/processed/did_model_results_2024_2025.csv`, y exporte 2 figuras en alta resolución (300 dpi, estilo ejecutivo en español) en `outputs/figuras/`:
+
+1. **`outputs/figuras/v25_competencia_y_recaudacion_tlc_2024_2025.png`:**
+   - **Panel superior:** Evolución mensual (Ene–Dic, 2024 vs. 2025) de viajes y cuota de mercado dentro del `CBD_Tarifado` entre **Yellow Taxis** (`$0,75`) y **Apps FHVHV — Uber/Lyft** (`$1,50`), destacando el aumento de `+3,30 pp` de participación para Yellow Taxis en 2025 (`26,32%` a `29,61%`) frente al retroceso de `-3,77%` en apps dentro del CBD.
+   - **Panel inferior:** Evolución mensual en `CBD_Tarifado` de la tarifa base promedio (`tarifa_base_prom_usd`), el ticket total promedio (`ticket_total_prom_usd`) y la recaudación mensual acumulada del recargo `cbd_congestion_fee` en flotas comerciales TLC (`$148,99M` anuales: `$124,14M` en apps FHVHV + `$24,86M` en Yellow Taxis).
+
+2. **`outputs/figuras/v25_estacionalidad_multimodal_clima_2024_2025.png`:**
+   - **Panel superior:** Comparación mensual (Ene–Dic, 2024 vs. 2025) del volumen de pasajeros en **Subte MTA** y viajes en **Citi Bike** (`member` vs. `casual`) a lo largo de los 731 días.
+   - **Panel inferior:** Coeficientes estimados del modelo DiD / Event Study (`did_model_results_2024_2025.csv`) con intervalos de confianza del 95%, acompañados de la curva de demanda diaria de Citi Bike (`member` vs. `casual`) frente a la temperatura media diaria (`temp_media_c`).
+
+---
+
+## 3. Reglas Obligatorias de Redacción para `README.md`
+Actualizar el `README.md` manteniendo un tono natural, directo y sin exceso de adjetivos, cumpliendo estrictamente estas cuatro reglas de rigor metodológico:
+
+1. **Subte v1.0 verificado:** Confirmar que los gráficos de enero 2024 (`cruce_multimodal_2024_01.png` y `cruce_taxi_vs_mta_2024_01.png`) ya reflejan los ~92,89M de pasajeros mensuales obtenidos mediante `$group` en Socrata, eliminando el corte muestral previo.
+2. **Rótulo de recaudación TLC vs. MTA oficial:** Especificar explícitamente que los **$148,99 millones** corresponden exclusivamente al recargo por viaje cobrado en flotas comerciales reguladas por TLC (`$124,14M` en apps FHVHV y `$24,86M` en Yellow Taxis; ~98,6% en viajes con origen o destino en el CBD), aclarando que representa aproximadamente una cuarta parte de la recaudación total oficial del programa reportada por la MTA (~$550M–$560M netos en su primer año, impulsada mayoritariamente por vehículos particulares y camiones).
+3. **Lenguaje observacional (sin promesas causales):** Evitar afirmaciones deterministas como *"confirmando"* o *"demostrando causalidad"*; utilizar expresiones como *"consistente con"*, *"asociado a"* y reportar los coeficientes estimados del modelo DiD junto con sus limitaciones (posible desborde espacial hacia el grupo de control `Resto_NYC` y ausencia de conteos directos de automóviles particulares).
+4. **Alcance de métricas:** Describir el trabajo como análisis cuantitativo de **movilidad urbana, estructura tarifaria y economía de viaje (*trip economics*)**, sin llamarlo *"análisis financiero corporativo"*, y aclarar que la variación en el ticket promedio de taxis refleja tanto menor tiempo detenido en congestión como variaciones en la distancia media de viaje y en la proporción de pagos electrónicos.
+
+---
+
+## 4. Verificación Final
+1. Ejecutar `python src/plot_annual_series_2024_2025.py` y confirmar que ambas figuras (`v25_competencia_y_recaudacion_tlc_2024_2025.png` y `v25_estacionalidad_multimodal_clima_2024_2025.png`) se guarden sin errores en `outputs/figuras/`.
+2. Actualizar el árbol de archivos del `README.md` incluyendo `src/did_congestion_pricing.py`, `src/plot_annual_series_2024_2025.py`, `data/processed/did_model_results_2024_2025.csv` y las dos figuras `v25_*.png`, asegurándose de cerrar correctamente todos los bloques de código Markdown.

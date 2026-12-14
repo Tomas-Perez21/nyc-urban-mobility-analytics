@@ -47,8 +47,30 @@ MESES_ES = {
 }
 
 
-def build_integrated_dataset(year: int, month: int) -> pd.DataFrame:
+def build_integrated_dataset(year: int, month: int, mta_only: bool = False) -> pd.DataFrame:
     """Extrae los tres orígenes (TLC, MTA, Citi Bike) y los integra por hora_del_dia (0 a 23)."""
+    cached_csv = PROJECT_ROOT / "data" / "processed" / f"mobility_hourly_{year}_{month:02d}.csv"
+
+    if mta_only and cached_csv.exists():
+        print(f"[1/4] Reutilizando métricas locales de TLC y Citi Bike desde {cached_csv.name}...")
+        df_cached = pd.read_csv(cached_csv)
+        cols_keep = [
+            c for c in df_cached.columns
+            if c not in ("total_pasajeros_subte", "estaciones_activas")
+        ]
+        df_base = df_cached[cols_keep]
+
+        print(f"[2/4] Actualizando métricas horarias de MTA Subway ({year}-{month:02d})...")
+        df_mta = get_mta_hourly(year, month)
+        df_merged = (
+            df_base.merge(df_mta, on="hora_del_dia", how="left")
+            .sort_values("hora_del_dia")
+            .reset_index(drop=True)
+        )
+        # Mantener orden original de columnas si estaban todas presentes
+        orig_cols = [c for c in df_cached.columns if c in df_merged.columns]
+        return df_merged[orig_cols]
+
     print(f"[1/4] Extrayendo métricas horarias de NYC TLC Yellow Taxis ({year}-{month:02d})...")
     df_taxi = get_taxi_hourly(year, month)
 
@@ -444,17 +466,19 @@ def plot_multimodal(df: pd.DataFrame, year: int, month: int) -> Path:
     return fig_path
 
 
-def run_pipeline(year: int = DEFAULT_YEAR, month: int = DEFAULT_MONTH) -> None:
+def run_pipeline(year: int = DEFAULT_YEAR, month: int = DEFAULT_MONTH, mta_only: bool = False) -> None:
     """Ejecuta el pipeline completo de extracción, integración, exportación y gráficos."""
-    df_integrated = build_integrated_dataset(year, month)
+    df_integrated = build_integrated_dataset(year, month, mta_only=mta_only)
 
     print("[4/4] Guardando dataset integrado y generando gráficos comparativos...")
     csv_path = save_processed_csv(df_integrated, year, month)
     fig_taxi_mta_path = plot_taxi_vs_mta(df_integrated, year, month)
     fig_multimodal_path = plot_multimodal(df_integrated, year, month)
 
+    total_mta = int(df_integrated["total_pasajeros_subte"].sum())
     print("\n=== PIPELINE COMPLETADO ===")
     print(f"Filas integradas : {len(df_integrated)} (horas {df_integrated['hora_del_dia'].min()} a {df_integrated['hora_del_dia'].max()})")
+    print(f"Total Subte MTA (24h): {total_mta:,} pasajeros ({total_mta / 1e6:.2f} millones)")
     print(f"CSV exportado    : {csv_path}")
     print(f"Gráfico Taxi/MTA : {fig_taxi_mta_path}")
     print(f"Gráfico Multimodal: {fig_multimodal_path}")
@@ -464,6 +488,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Pipeline NYC Urban Mobility Analytics")
     parser.add_argument("--year", type=int, default=DEFAULT_YEAR, help="Año de análisis (default: 2024)")
     parser.add_argument("--month", type=int, default=DEFAULT_MONTH, help="Mes de análisis 1-12 (default: 1)")
+    parser.add_argument(
+        "--mta-only",
+        action="store_true",
+        help="Reutiliza TLC y Citi Bike del CSV procesado existente y actualiza solo MTA desde Socrata.",
+    )
     args = parser.parse_args()
 
-    run_pipeline(year=args.year, month=args.month)
+    run_pipeline(year=args.year, month=args.month, mta_only=args.mta_only)

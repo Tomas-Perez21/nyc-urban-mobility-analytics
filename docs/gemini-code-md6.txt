@@ -1,0 +1,30 @@
+# Especificación Técnica: Auditoría Subte v1.0 y Modelo DiD (2024–2025)
+
+## 1. Objetivo
+Ejecutar únicamente los dos ajustes técnicos pendientes sin volver a descargar los archivos Parquet remotos de TLC:
+1. Eliminar el truncamiento por `$limit=100000` en la consulta de Subte MTA de la v1.0 y regenerar sus gráficos de enero 2024.
+2. Estimar un modelo de Diferencias en Diferencias (DiD) / Event Study diario sobre los 731 días (`2024-01-01` a `2025-12-31`) usando exclusivamente los CSVs diarios ya generados en `data/processed/`.
+
+---
+
+## 2. Tarea 1: Corregir Subte v1.0 (`src/extract_transform.py` y `src/integrate_and_plot.py`)
+- En `get_mta_hourly(year, month)` dentro de `src/extract_transform.py`, reemplazar la descarga de filas crudas limitadas por `$limit=100000` por una consulta agregada directamente en Socrata (`[https://data.ny.gov/resource/wujg-7c2s.json](https://data.ny.gov/resource/wujg-7c2s.json)`):
+  * `$select=date_extract_hh(transit_timestamp) AS hora_del_dia, sum(ridership) AS total_pasajeros_subte, count(distinct station_complex) AS estaciones_activas`
+  * `$where=transit_timestamp >= '{year}-{month:02d}-01T00:00:00' AND transit_timestamp <= '{year}-{month:02d}-{ultimo_dia}T23:59:59'`
+  * `$group=date_extract_hh(transit_timestamp)`
+- Ejecutar `python src/integrate_and_plot.py --year 2024 --month 1` para regenerar:
+  * `data/processed/mobility_hourly_2024_01.csv`
+  * `outputs/figuras/cruce_taxi_vs_mta_2024_01.png`
+  * `outputs/figuras/cruce_multimodal_2024_01.png`
+- **Verificación obligatoria en consola:** Imprimir la suma total de `total_pasajeros_subte` de las 24 horas y confirmar que coincide con el total mensual oficial (~92,89 millones en enero 2024) y que desaparece el quiebre artificial entre las 10:00 y las 11:00.
+
+---
+
+## 3. Tarea 2: Modelo Econométrico DiD / Event Study Local (`src/did_congestion_pricing.py`)
+Crear un script que lea los CSVs ya existentes en `data/processed/` (`taxi_daily_cbd_2024_2025.csv`, `annual_taxi_vs_apps_2024_2025.csv` y `annual_multimodal_weather_2024_2025.csv`) y estime mediante `statsmodels` (OLS con errores estándar robustos):
+1. **Especificación DiD diaria (731 días — Yellow Taxis CBD vs. Resto NYC):**
+   $$\ln(\text{Viajes}_{s,t}) = \alpha + \beta_1 \text{CBD}_s + \beta_2 \text{Post}_t + \beta_3 (\text{CBD}_s \times \text{Post}_t) + \gamma X_t + \delta_{\text{dow}} + \mu_{\text{mes}} + \varepsilon_{s,t}$$
+   donde $\text{Post}_t = 1$ a partir del `2025-01-05`, $X_t$ incluye temperatura media, precipitaciones y nieve, $\delta_{\text{dow}}$ efectos fijos por día de la semana y $\mu_{\text{mes}}$ efectos fijos mensuales.
+2. **Verificación de tendencias paralelas (Pre-trends 2024):** Estimar interacciones mensuales `CBD × Mes` durante 2024 para verificar si ambos segmentos seguían trayectorias comparables antes del peaje.
+3. **Especificación mensual DiD (24 meses — Yellow Taxis vs. Apps FHVHV):** Estimar el cambio diferencial en viajes y cuota de mercado dentro del `CBD_Tarifado` frente a `Resto_NYC` durante todo 2025.
+4. Guardar coeficientes, errores estándar, p-valores e intervalos de confianza al 95% en `data/processed/did_model_results_2024_2025.csv` e imprimir el resumen completo en consola.
