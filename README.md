@@ -1,104 +1,81 @@
-# NYC Urban Mobility Analytics
+# Impacto del *Congestion Pricing* en Nueva York (2024 vs. 2025)
 
-Análisis cuantitativo de la **movilidad urbana, estructura tarifaria y economía de viaje (*trip economics*)** en Nueva York utilizando **Python** y **SQL (DuckDB)**.
+Análisis descriptivo y econométrico de la movilidad en Manhattan al sur de la calle 60 (Central Business District, CBD) antes y después de la entrada en vigor del peaje de congestión (5 de enero de 2025), utilizando registros públicos de NYC TLC, MTA, Citi Bike y Open-Meteo.
 
-Este proyecto nació con un objetivo concreto: reemplazar las planillas tradicionales para procesar cientos de millones de viajes reales de transporte público y privado, primero mapeando cómo se mueve la ciudad hora por hora y luego evaluando ex-post el impacto económico, competitivo y modal del **peaje de congestión de Manhattan (*Congestion Pricing*)**, vigente desde el 5 de enero de 2025.
-
----
-
-## Evolución del Análisis y Hallazgos Clave
-
-### 1. El pulso horario de la ciudad (Línea Base: Enero 2024)
-En una primera etapa crucé cerca de **7,6 millones de registros** de tres sistemas de transporte (**Yellow Taxis**, **Subte MTA** y **Citi Bike**) para entender cómo se distribuye la demanda a lo largo del día:
-
-![Movilidad Multimodal en NYC](outputs/figuras/cruce_multimodal_2024_01.png)
-
-* **Subte vs. Taxis a lo largo del día:** El subte presenta un pico abrupto a las **08:00** impulsado por el ingreso laboral, mientras que los taxis crecen de forma gradual durante la tarde hasta alcanzar su máximo a las **18:00** (**208.733 viajes**). La mayor congestión vehicular ocurre entre las **15:00 y las 17:00**, con viajes promedio de **~17,7 minutos**. Los gráficos de enero 2024 (`cruce_multimodal_2024_01.png` y `cruce_taxi_vs_mta_2024_01.png`) ya reflejan la serie mensual completa obtenida mediante `$group` en Socrata (**91,44 millones** de pasajeros en el mes), eliminando el corte muestral previo.
-* **Dos perfiles de uso muy marcados en Citi Bike (`member` vs. `casual`):**
-  * **Suscriptores anuales (`member` — 89%):** Viajes cortos y regulares (~10,5 min) con picos laborales definidos a las **08:00** (133.037 viajes) y **17:00** (150.829 viajes), funcionando como transporte diario de primera y última milla.
-  * **Usuarios ocasionales (`casual` — 11%):** Uso casi nulo por la mañana; la demanda repunta por la tarde (pico a las **15:00** con 17.343 viajes) con recorridos significativamente más largos (~14 a 18,6 min), característicos de turismo y recreación.
-
-![Cruce Subte vs Yellow Taxis](outputs/figuras/cruce_taxi_vs_mta_2024_01.png)
+**Hallazgo principal:** Durante 2025, la flota comercial regulada (taxis + apps) dentro del CBD prácticamente no cambió en volumen total (+0,74% YoY), pero sí hubo una **recomposición interna** a favor de los Yellow Taxis (+13,37% YoY, +3,30 pp de cuota) frente a Uber/Lyft (-3,77% YoY), consistente con el recargo diferencial ($0,75 para taxis vs. $1,50 para apps). Los datos disponibles **no permiten confirmar** una caída de autos particulares ni un desplazamiento modal específico hacia subte o colectivos.
 
 ---
 
-### 2. Shock Inicial del Congestion Pricing (Enero 2024 vs. Enero 2025)
-Tras la entrada en vigencia del peaje al sur de la calle 60 en Manhattan (*Central Business District* — **$0,75** para Yellow Taxis, **$1,50** para apps como Uber/Lyft y **$9** para autos particulares), aislé los viajes que tocan la zona tarifada (`CBD_Tarifado`) frente al resto de los cinco distritos de NYC (`Resto_NYC`) como grupo de control, incorporando datos climáticos diarios de Manhattan (Open-Meteo) para controlar el efecto del invierno:
+## 1. Datos y Alcance
 
-![Impacto Financiero y Demanda en Yellow Taxis CBD](outputs/figuras/v2_impacto_financiero_taxi_cbd.png)
-
-* **Yellow Taxis y fluidez en el centro:** Lejos de caer, los viajes en Yellow Taxi dentro del `CBD_Tarifado` crecieron **+16,89%** interanual (de **2,08M** a **2,43M**) y circularon más rápido (**18,70 km/h** vs. 18,36 km/h en 2024), superando la variación del resto de la ciudad (+15,46%). Dado que los registros TLC miden únicamente flotas comerciales reguladas, la mejora de velocidad pese al mayor volumen comercial sugiere menor circulación de autos particulares ($9 de peaje) junto con sustitución competitiva desde apps como Uber/Lyft ($1,50 de peaje frente a $0,75 del taxi).
-* **Descomposición de tarifa y recaudación:** El nuevo recargo de $0,75 recaudó **$1,58 millones** durante enero sobre Yellow Taxis en el centro. Sin embargo, el ticket total promedio cayó **-4,04%** (**$26,26** a **$25,20**): esta variación refleja tanto menor tiempo detenido en congestión ($17,52 a $16,31) como variaciones en la distancia media de viaje y en la proporción de pagos electrónicos (donde la propina sobre tarifa base pasó de **19,31% a 18,61%**).
-* **Sustitución modal hacia Subte y Bicicletas controlada por clima:** Aunque enero 2025 fue **3,2 °C más frío** en promedio (-2,0 °C vs. +1,2 °C en 2024, incluyendo una ola polar de **-11,7 °C**), resultó mucho más seco (**-83,9%** de precipitaciones). En ese contexto, el Subte MTA creció **+7,93%** (**+7,36M** de pasajeros en el mes completo) y los suscriptores diarios de Citi Bike (`member`) aumentaron **+14,47%** (**+10,89%** en días secos y templados), un patrón consistente con un desplazamiento en los viajes cotidianos; por el contrario, los usuarios recreativos (`casual`) retrocedieron **-2,96%** por el frío extremo.
-
-![Sustitución Modal y Control Climático](outputs/figuras/v2_sustitucion_modal_clima.png)
+* **NYC TLC (Yellow Taxis y Apps FHVHV — Uber/Lyft):** Serie anual completa (2024-01 a 2025-12), agregada en DuckDB directamente desde los archivos Parquet oficiales. Filtro espacial: `CBD_Tarifado` (Manhattan al sur de la calle 60) vs. `Resto_NYC`. Filtros de limpieza: distancia entre 0 y 100 millas, duración positiva menor a 3 horas.
+* **MTA Subway y Bus:** Volumen horario/diario 2024–2025 consumido vía API Socrata (`wujg-7c2s` / `5wq4-mkjj`).
+* **Citi Bike:** Viajes diarios 2024–2025 separados por perfil (`member` vs. `casual`).
+* **Open-Meteo:** Variables climáticas diarias de Manhattan (temperatura media/mínima, precipitación y nieve).
+* **Nota de escalas:** El dataset procesado de flota comercial anual consolida ~569,7 millones de viajes (2024–2025). Los archivos en `data/processed/` son agregados diarios/mensuales.
 
 ---
 
-### 3. Consolidación Anual (24 Meses: 2024 vs. 2025 — 731 Días) y Modelo DiD
-Para evaluar si los patrones observados en enero persistían más allá de factores estacionales o tendencias generales de la ciudad, escalé el pipeline a los **24 meses completos (2024 vs. 2025)** incorporando la flota completa de aplicaciones de transporte (**High Volume FHV — Uber/Lyft**, **569,7 millones** de viajes comerciales acumulados) y los **731 días** continuos de Subte MTA, Citi Bike y clima histórico:
+## 2. Resultados Descriptivos Anuales (Flota Comercial TLC: 2024 vs. 2025)
 
-![Competencia Modal en el CBD y Recaudación TLC](outputs/figuras/v25_competencia_y_recaudacion_tlc_2024_2025.png)
+| Modo y Segmento | Viajes 2024 | Viajes 2025 | Var. YoY | Cuota CBD (2024 → 2025) | Tarifa Base Prom. | Ticket Total Prom. | Recaudación Peaje CBD 2025 |
+| :--- | ---: | ---: | ---: | :---: | :---: | :---: | ---: |
+| **Apps (Uber/Lyft) — CBD** | 82.814.175 | 79.691.645 | **-3,77%** | 73,68% → 70,39% (-3,30 pp) | $32,93 → $35,46 (+7,68%) | $43,10 → $47,34 (+9,85%) | $117.100.953 |
+| **Apps (Uber/Lyft) — Resto NYC** | 156.585.293 | 163.828.993 | **+4,63%** | — | $22,61 → $22,74 (+0,59%) | $27,24 → $27,25 (+0,03%) | $7.035.117 |
+| **Yellow Taxi — CBD** | 29.576.724 | 33.530.495 | **+13,37%** | 26,32% → 29,61% (+3,30 pp) | $18,70 → $17,76 (-5,03%) | $27,37 → $26,71 (-2,42%) | $23.910.036 |
+| **Yellow Taxi — Resto NYC** | 10.788.046 | 13.238.399 | **+22,71%** | — | $20,42 → $19,96 (-2,25%) | $28,89 → $27,49 (-4,85%) | $945.512 |
 
-* **Competencia intra-modal (Yellow Taxis vs. Uber/Lyft):** A lo largo de todo 2025, la brecha tarifaria ($0,75 vs. $1,50) estuvo asociada a una ganancia de **+3,30 puntos porcentuales de cuota de mercado** para Yellow Taxis dentro del `CBD_Tarifado` (pasando de **26,32% a 29,61%**). Mientras los viajes en aplicaciones (Uber/Lyft) cayeron **-3,77%** en el centro (**-3,12M** de viajes) y crecieron **+4,63%** en el `Resto_NYC`, los Yellow Taxis mantuvieron su expansión en la zona tarifada.
-* **Recaudación anual del peaje (flotas TLC vs. total MTA):** Durante 2025, el recargo específico (`cbd_congestion_fee`) generó **$148,99 millones** acumulados exclusivamente en flotas comerciales reguladas por TLC (**$124,14M** en apps FHVHV y **$24,86M** en Yellow Taxis; 98,6% en viajes con origen o destino dentro del CBD, frente a $0,00 en 2024).Este monto representa aproximadamente una cuarta parte de la recaudación total oficial del programa reportada por la MTA (**entre $550M y $560M netos** en su primer año, impulsada mayoritariamente por vehículos particulares y camiones).
-* **Estimación econométrica DiD / Event Study (`did_congestion_pricing.py`):**
-  * **DiD diario en Yellow Taxis (731 días, OLS-HC1):** El coeficiente de interacción `CBD × Post` (desde el 5 de enero de 2025, controlando por clima, día de semana y mes) es `β = -0,1909` (`SE = 0,0133`, `p < 0,001`; equivalente a `-17,38%` relativo al crecimiento del `Resto_NYC`).
-  * **Pre-trends 2024 y DiD mensual (24 meses):** El test F conjunto de interacciones `CBD × Mes` en 2024 arroja `F = 2,660` (`p = 0,0024`, concentrado en marzo de 2024). En el panel mensual Taxi vs. Apps FHVHV, el cambio relativo en cuota de mercado de Yellow Taxis en el `CBD_Tarifado` es `+2,28 pp` (`SE = 0,41`, `p < 0,001`), consistente con una recomposición competitiva a favor del taxi tradicional.
-  * **Limitaciones observacionales:** Los resultados reflejan asociaciones observacionales y no permiten inferir causalidad estricta debido a un posible desborde espacial hacia el grupo de control `Resto_NYC` y a la ausencia de conteos directos de automóviles particulares en los datos TLC.
+* **Volumen comercial total en el CBD:** 112,39M (2024) → 113,22M (2025), equivalente a **+0,74% YoY**.
+* **Recaudación total del peaje CBD en 2025 (taxis + apps):** **$148,99M** en toda la ciudad ($124,14M de apps y $24,86M de taxis).
+* **Nota de calidad de datos financieros:** En fines de semana y feriados puntuales de 2025 existen lotes de Yellow Taxis imputados con `fare_amount = 0`. Los promedios monetarios deben leerse filtrando `fare_amount > 0` para evitar caídas artificiales en la tarifa base.
 
-![Estacionalidad Multimodal, Clima y Estimación DiD](outputs/figuras/v25_estacionalidad_multimodal_clima_2024_2025.png)
-* **Próximas líneas de expansión:**
-  * **Validación de tráfico general y mapeo espacial:** Incorporar conteos vehiculares horarios de puentes y túneles de acceso a Manhattan (NYC DOT / MTA Bridges and Tunnels) para medir directamente el flujo total de automóviles (incluidos vehículos particulares) y generar un mapa coroplético de las 263 Taxi Zones delimitando el `CBD_Tarifado`.
-  * **Simulador Web Macroscópico (HTML + JavaScript):** Utilizar esta base empírica (curvas horarias de demanda, tiempos de viaje bajo congestión, elasticidades tarifarias y sensibilidad climática) para calibrar un simulador interactivo en navegador que permita testear escenarios de tráfico y peajes.
+### Por qué difieren las cifras de enero vs. el año completo
+* En el corte parcial de **enero**, los Yellow Taxis en el CBD crecieron +16,89% YoY (vs. +15,46% en Resto NYC). En el **acumulado anual**, el crecimiento fue +13,37% en el CBD frente a +22,71% en Resto NYC. La diferencia responde a que enero es un mes de arranque sin controles estacionales, mientras que en el resto del año los viajes de taxi fuera del CBD crecieron a un ritmo relativo mayor.
+* La ganancia de cuota anual descriptiva de los taxis en el CBD (**+3,30 pp**) difiere de la estimación DiD mensual porque esta última descuenta la tendencia común observada en Resto NYC (+1,03 pp).
 
----
-
-## Metodología y Limpieza de Datos
-
-* **Yellow Taxis y Apps FHVHV (NYC TLC):** Consulta directa de archivos Parquet mensuales mediante DuckDB sin almacenar datasets de varios gigabytes en el repositorio. Se filtran distancias inválidas (`<= 0` o `>= 100` millas) y marcas temporales inconsistentes. Se conserva el 100% de los viajes físicamente válidos para no sesgar los conteos horarios ni espaciales, calculando promedios monetarios sobre viajes con tarifa positiva (`fare_amount > 0`) y separando explícitamente el recargo histórico (`congestion_surcharge`, $2,50) del nuevo peaje (`cbd_congestion_fee`, $0,75 / $1,50).
-* **Subte (MTA Subway):** Consulta directa a la API Socrata de NY Open Data (`wujg-7c2s.json`) mediante agregaciones horarias y diarias (`$group`) para capturar el 100% del flujo mensual sin truncamiento.
-* **Citi Bike y Clima:** Descarga en directorio temporal de los archivos ZIP mensuales desde AWS S3, descartando duraciones negativas o mayores a 24 horas (`> 86.400 s`), cruzados por fecha con temperatura media/mínima y precipitaciones diarias de Manhattan desde la API histórica de Open-Meteo.
+![Competencia Modal y Recaudación TLC 2024–2025](outputs/figuras/v25_competencia_y_recaudacion_tlc_2024_2025.jpg)
 
 ---
 
-## Estructura del Repositorio
+## 3. Modelo de Diferencias en Diferencias (DiD) y Robustez
 
-```text
-├── data/processed/
-│   ├── mobility_hourly_2024_01.csv               # Base horaria multimodal Ene 2024 (v1.0)
-│   ├── taxi_cbd_comparison_2024_vs_2025.csv      # Comparativa Yellow Taxis Ene 2024 vs 2025 (v2.0)
-│   ├── multimodal_weather_2024_vs_2025.csv       # Cruce diario Subte + Citi Bike + Clima Ene 2024 vs 2025 (v2.0)
-│   ├── january_apps_vs_taxi_2024_vs_2025.csv     # Comparativa Yellow Taxis vs Uber/Lyft Ene 2024 vs 2025
-│   ├── taxi_daily_cbd_2024_2025.csv              # Serie diaria Yellow Taxis CBD vs Resto NYC (731 días)
-│   ├── annual_taxi_vs_apps_2024_2025.csv         # Consolidado anual Taxis vs Uber/Lyft (24 meses)
-│   ├── annual_multimodal_weather_2024_2025.csv   # Consolidado diario Subte + Citi Bike + Clima (731 días)
-│   └── did_model_results_2024_2025.csv           # Coeficientes, SE robustos e IC 95% del modelo DiD
-├── outputs/figuras/
-│   ├── cruce_multimodal_2024_01.png              # Visualización v1.0
-│   ├── cruce_taxi_vs_mta_2024_01.png             # Visualización v1.0
-│   ├── v2_impacto_financiero_taxi_cbd.png        # Visualización v2.0 (Taxis CBD y Ticket)
-│   ├── v2_sustitucion_modal_clima.png            # Visualización v2.0 (Subte, Bici y Clima)
-│   ├── v25_competencia_y_recaudacion_tlc_2024_2025.png   # Competencia TLC y recaudación anual (2024–2025)
-│   └── v25_estacionalidad_multimodal_clima_2024_2025.png # Estacionalidad multimodal, clima y DiD (2024–2025)
-├── src/
-│   ├── extract_transform.py                      # Extracción y limpieza por fuente (v1.0)
-│   ├── integrate_and_plot.py                     # Cruce horario y gráficos (v1.0)
-│   ├── congestion_pricing_taxi.py                # Análisis TLC CBD vs Resto NYC (v2.0)
-│   ├── congestion_pricing_multimodal_weather.py  # Análisis MTA + Citi Bike + Open-Meteo (v2.0)
-│   ├── plot_congestion_pricing_v2.py             # Gráficos ejecutivos (v2.0)
-│   ├── january_apps_vs_taxi_cbd.py               # Comparativa enero Taxis vs Apps FHVHV
-│   ├── annual_taxi_integration.py                # Integración diaria anual Yellow Taxis (24 meses)
-│   ├── annual_taxi_vs_apps_cbd.py                # Integración anual Taxis vs Uber/Lyft (24 meses)
-│   ├── annual_multimodal_weather.py              # Integración diaria anual Subte + Bici + Clima (731 días)
-│   ├── did_congestion_pricing.py                 # Modelo econométrico DiD / Event Study (OLS-HC1)
-│   └── plot_annual_series_2024_2025.py           # Gráficos ejecutivos de la serie anual (2024–2025)
-└── requirements.txt
-```
+Se estimó un modelo DiD diario para Yellow Taxis (`2024-01-01` a `2025-12-31`, 1.462 observaciones = 731 días × 2 zonas), tomando `ln(viajes)` como variable dependiente y controlando por día de la semana, mes y variables climáticas (`temp_media_c`, `precipitacion_mm`, `nieve_cm`), usando errores estándar **Newey-West (`HAC`, `lag=7`)** para corregir autocorrelación temporal:
 
-Para instalar dependencias y ejecutar el pipeline base:
+| Especificación | N | β (`cbd_x_post`) | SE | t-stat | p-value | Efecto % |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Completo (con Mar 2024) — `HC1` | 1.462 | -0,1909 | 0,0133 | -14,36 | 9,50e-47 | -17,38% |
+| **Completo (con Mar 2024) — `HAC` (NW `lag=7`)** | **1.462** | **-0,1909** | **0,0243** | **-7,84** | **4,49e-15** | **-17,38%** |
+| Sin Mar 2024 — `HC1` | 1.400 | -0,1843 | 0,0138 | -13,38 | 7,87e-41 | -16,83% |
+| **Sin Mar 2024 — `HAC` (NW `lag=7`)** | **1.400** | **-0,1843** | **0,0254** | **-7,25** | **4,25e-13** | **-16,83%** |
 
-```bash
-pip install -r requirements.txt
-python src/integrate_and_plot.py --year 2024 --month 1
-```
+### Limitaciones metodológicas
+1. **Pre-tendencias no paralelas en 2024:** El test de *pre-trends* sobre 2024 rechaza tendencias paralelas ($F = 2,66, p = 0,0024$), con divergencia concentrada en marzo (`coef = +0,0737, p = 0,0207`). Al excluir marzo como chequeo de robustez, el coeficiente apenas varía (`-17,38%` → `-16,83%`).
+2. **Unidad tratada única:** El diseño cuenta con una sola unidad tratada (el CBD) frente a un único agregado de control (`Resto_NYC`), por lo que la inferencia debe interpretarse como evidencia descriptivo-cuantitativa y no como un efecto causal definitivo.
+3. **Ausencia de elasticidades tarifarias:** Con un único cambio de tarifa y sin variación cruzada de precios, este estudio no estima elasticidades precio-demanda.
+```[cite: 2]
+
+![Event Study Pre-Trends 2024 (IC 95%, HAC)](outputs/figuras/v3_pretrends_2024.png)
+
+---
+
+## 4. Otros Modos de Transporte (Solo Descriptivo)
+
+* **MTA Bus (2024 vs. 2025, año completo):** El volumen total de la ciudad creció **+7,33% YoY** (382,60M → 410,65M) y **Manhattan creció +7,19% YoY** (80,37M → 86,15M), manteniendo estable su participación en **21,0%**. No se observa un crecimiento diferencial en Manhattan atribuible al peaje.
+* **Subte (MTA) y Citi Bike:** Los aumentos observados carecen de grupo de control comparable y están afectados por tendencias generales de recuperación y clima. No constituyen evidencia causal de sustitución modal.
+* **Tráfico vehicular general (Puentes y Túneles MTA B&T):** El agregado público mezcla cruces fuera del CBD, excluye túneles de Port Authority (Holland y Lincoln) y solo cubre hasta el 12/04/2025 (103 días en 2024 bisiesto vs. 102 días en 2025). **No permite inferir una caída de autos particulares** distinguible del ruido de calendario.
+* **Velocidad comercial:** La variación en velocidad promedio de Yellow Taxis en el CBD (+0,81% anual, 17,82 → 17,96 km/h) es demasiado pequeña y carece de intervalos de confianza para inferir menor congestión general.
+
+![MTA Bus Hourly Ridership 2024 vs. 2025](outputs/figuras/v3_mta_bus_hourly.png)
+![MTA Bridges & Tunnels — Cociente 2025/2024 normalizado por día](outputs/figuras/v3_bridges_tunnels_hourly.png)
+
+---
+
+## 5. Reproducibilidad
+
+Orden de ejecución de los scripts principales en `src/`:
+1. `python src/annual_taxi_vs_apps_cbd.py` — Genera `data/processed/annual_taxi_vs_apps_2024_2025.csv`.
+2. `python src/annual_multimodal_weather.py` — Extrae Subte MTA, Citi Bike y Open-Meteo (2024–2025).
+3. `python src/annual_taxi_integration.py` — Integra la serie diaria de 731 días de Yellow Taxis.
+```[cite: 1, 2, 3]
+
+---

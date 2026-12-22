@@ -1,3 +1,4 @@
+import argparse
 from pathlib import Path
 import matplotlib.pyplot as plt
 from matplotlib.ticker import FuncFormatter
@@ -148,46 +149,44 @@ def build_comparison_table(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def plot_hourly_comparison(df_out: pd.DataFrame, range_label: str) -> None:
-    """Genera gráfico comparativo 2024 vs. 2025 por hora para Entrada (I) y Salida (O)."""
+    """Genera gráfico del cociente 2025/2024 normalizado por día (102 vs. 103 días) para I y O."""
     OUTPUT_FIG.parent.mkdir(parents=True, exist_ok=True)
     fig, axes = plt.subplots(1, 2, figsize=(14, 5.5), sharey=True)
 
+    days_2024 = 103.0
+    days_2025 = 102.0
     panels = [
-        ("I", "Entrada (I)"),
-        ("O", "Salida (O)"),
+        ("I", "Entrada (I)", "#4C78A8"),
+        ("O", "Salida (O)", "#E45756"),
     ]
-    for ax, (direction, title) in zip(axes, panels):
-        sub = df_out[df_out["direction"] == direction].sort_values("hour")
+    for ax, (direction, title, color) in zip(axes, panels):
+        sub = df_out[df_out["direction"] == direction].sort_values("hour").copy()
+        daily_2024 = sub["vehicles_2024"] / days_2024
+        daily_2025 = sub["vehicles_2025"] / days_2025
+        ratio = daily_2025 / daily_2024
+
+        ax.axhline(1.0, color="#333333", linestyle="--", linewidth=1.2, label="Paridad 2024 (1.00)")
         ax.plot(
             sub["hour"],
-            sub["vehicles_2024"],
+            ratio,
             marker="o",
-            markersize=4,
-            linewidth=2,
-            label="2024",
-            color="#4C78A8",
-        )
-        ax.plot(
-            sub["hour"],
-            sub["vehicles_2025"],
-            marker="o",
-            markersize=4,
-            linewidth=2,
-            label="2025",
-            color="#E45756",
+            markersize=4.5,
+            linewidth=2.2,
+            color=color,
+            label="Cociente diario 2025 / 2024",
         )
         ax.set_title(title, fontsize=12, fontweight="bold")
         ax.set_xlabel("Hora del día (0–23)")
         ax.set_xticks(range(0, 24, 2))
         ax.grid(True, linestyle="--", alpha=0.35)
-        ax.legend()
+        ax.legend(loc="lower right")
 
-    axes[0].set_ylabel("Cruces vehiculares")
-    axes[0].yaxis.set_major_formatter(FuncFormatter(lambda x, _: f"{x / 1e6:.1f}M"))
+    axes[0].set_ylabel("Cociente diario 2025 / 2024")
+    axes[0].yaxis.set_major_formatter(FuncFormatter(lambda x, _: f"{x:.3f}"))
 
     fig.suptitle(
-        f"MTA Bridges & Tunnels — Cruces Horarios 2024 vs. 2025 ({range_label})",
-        fontsize=13,
+        f"MTA Bridges & Tunnels — Cociente 2025/2024 Normalizado por Día ({range_label}: 102 vs. 103 días)",
+        fontsize=12.5,
         fontweight="bold",
     )
     fig.tight_layout()
@@ -232,6 +231,19 @@ def print_summary(df_out: pd.DataFrame, range_label: str) -> None:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="MTA Bridges & Tunnels Hourly 2024 vs. 2025")
+    parser.add_argument(
+        "--plot-only",
+        action="store_true",
+        help="Regenera el gráfico leyendo el CSV local sin consultar la API.",
+    )
+    args = parser.parse_args()
+
+    if args.plot_only:
+        df_out = pd.read_csv(OUTPUT_CSV)
+        plot_hourly_comparison(df_out, "01-01 a 04-12")
+        return
+
     verify_schema()
     max_date = get_max_date()
     df_raw, range_label = fetch_hourly_aggregates(max_date)
