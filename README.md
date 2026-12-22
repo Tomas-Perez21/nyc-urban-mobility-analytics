@@ -1,5 +1,7 @@
 # Impacto del *Congestion Pricing* en Nueva York (2024 vs. 2025)
 
+https://tomas-perez21.github.io/nyc-urban-mobility-analytics/web/
+
 Análisis descriptivo y econométrico de la movilidad en Manhattan al sur de la calle 60 (Central Business District, CBD) antes y después de la entrada en vigor del peaje de congestión (5 de enero de 2025), utilizando registros públicos de NYC TLC, MTA, Citi Bike y Open-Meteo.
 
 **Hallazgo principal:** Durante 2025, la flota comercial regulada (taxis + apps) dentro del CBD prácticamente no cambió en volumen total (+0,74% YoY), pero sí hubo una **recomposición interna** a favor de los Yellow Taxis (+13,37% YoY, +3,30 pp de cuota) frente a Uber/Lyft (-3,77% YoY), consistente con el recargo diferencial ($0,75 para taxis vs. $1,50 para apps). Los datos disponibles **no permiten confirmar** una caída de autos particulares ni un desplazamiento modal específico hacia subte o colectivos.
