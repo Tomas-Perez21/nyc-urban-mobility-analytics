@@ -460,9 +460,9 @@ const ParticleOverlay = {
     }
   },
 
-  update(dtSeconds) {
+  update(dtSeconds, visualFactor = 1.0) {
     if (typeof TrafficSimulation !== "undefined") {
-      TrafficSimulation.update(dtSeconds);
+      TrafficSimulation.update(dtSeconds, visualFactor);
     }
   },
 
@@ -605,6 +605,151 @@ function updateTimeUI() {
       fillOpacity: Math.min(0.24, peakFactor * yearFactor * jitter),
     });
   });
+
+  // KPIs en vivo y recaudación (Paso 3)
+  updateKpiPanel();
+}
+
+const WEATHER_SCENARIOS = {
+  dry: { icon: "☀️", label: "Seco / Templado", temp: "14.6°C", precip: "0.1 mm", bikeFactor: 1.0 },
+  cold: { icon: "🥶", label: "Frío < 0°C", temp: "-3.0°C", precip: "1.2 mm", bikeFactor: 0.43 },
+  rain: { icon: "🌧️", label: "Lluvia / Nieve", temp: "10.0°C", precip: "7.7 mm", bikeFactor: 0.70 },
+};
+
+let activeWeather = "dry";
+
+function formatShortNum(n) {
+  if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(2)}B`;
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `${Math.round(n / 1_000)}k`;
+  return String(Math.round(n));
+}
+
+function setYoyEl(id, pct, showYoY) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  if (!showYoY || pct === null || pct === undefined) {
+    el.textContent = "Base";
+    el.className = "kpi-yoy flat";
+    return;
+  }
+  const sign = pct > 0 ? "+" : "";
+  el.textContent = `${sign}${Number(pct).toFixed(1)}%`;
+  el.className = `kpi-yoy ${pct > 0 ? "pos" : pct < 0 ? "neg" : "flat"}`;
+}
+
+function updateKpiPanel() {
+  const data = state.simData;
+  if (!data?.annual_kpis) return;
+  const is2025 = state.year === 2025;
+  const yrKey = is2025 ? "2025" : "2024";
+
+  const seg = data.annual_kpis.taxi_vs_apps?.by_segment || {};
+  const taxiSeg = seg.Yellow_Taxi__CBD_Tarifado;
+  const appSeg = seg.Apps_FHVHV__CBD_Tarifado;
+  const taxiRest = seg.Yellow_Taxi__Resto_NYC;
+  const appRest = seg.Apps_FHVHV__Resto_NYC;
+  const subBike = data.annual_kpis.subway_and_bike;
+  const busMht = data.hourly_profiles?.mta_bus?.totals?.manhattan;
+  const btTotals = data.hourly_profiles?.bridges_tunnels?.totals?.combined;
+
+  const taxiVal = taxiSeg?.[yrKey]?.total_viajes ?? 0;
+  const appVal = appSeg?.[yrKey]?.total_viajes ?? 0;
+  const bikeVal = subBike?.annual?.[yrKey]?.viajes_bici_total ?? 0;
+  const subVal = subBike?.annual?.[yrKey]?.pasajeros_subte ?? 0;
+  const busVal = is2025 ? (busMht?.ridership_2025 ?? 0) : (busMht?.ridership_2024 ?? 0);
+  const carVal = is2025 ? (btTotals?.vehicles_2025 ?? 0) : (btTotals?.vehicles_2024 ?? 0);
+
+  const elTaxi = document.getElementById("kpi-taxi-val");
+  const elApp = document.getElementById("kpi-app-val");
+  const elBike = document.getElementById("kpi-bike-val");
+  const elTransit = document.getElementById("kpi-transit-val");
+  const elCar = document.getElementById("kpi-car-val");
+  const estBadge = document.getElementById("kpi-car-est");
+
+  if (elTaxi) elTaxi.textContent = formatShortNum(taxiVal);
+  if (elApp) elApp.textContent = formatShortNum(appVal);
+  if (elBike) elBike.textContent = formatShortNum(bikeVal);
+  if (elTransit) elTransit.textContent = formatShortNum(subVal + busVal);
+  if (elCar) elCar.textContent = formatShortNum(carVal);
+  if (estBadge) estBadge.hidden = !is2025;
+
+  setYoyEl("kpi-taxi-yoy", taxiSeg?.yoy_viajes_pct, is2025);
+  setYoyEl("kpi-app-yoy", appSeg?.yoy_viajes_pct, is2025);
+  setYoyEl("kpi-bike-yoy", subBike?.yoy_pct?.viajes_bici_total, is2025);
+  setYoyEl("kpi-transit-yoy", subBike?.yoy_pct?.pasajeros_subte, is2025);
+  setYoyEl("kpi-car-yoy", btTotals?.yoy_pct, is2025);
+
+  // Cuota comercial CBD (Taxi vs Apps)
+  const totalComm = Math.max(1, taxiVal + appVal);
+  const taxiShare = (taxiVal / totalComm) * 100;
+  const appShare = 100 - taxiShare;
+  const shareText = document.getElementById("share-text");
+  const shareTaxiBar = document.getElementById("share-taxi-bar");
+  const shareAppBar = document.getElementById("share-app-bar");
+  if (shareText) shareText.textContent = `Taxi ${taxiShare.toFixed(1)}% · Apps ${appShare.toFixed(1)}%`;
+  if (shareTaxiBar) shareTaxiBar.style.width = `${taxiShare.toFixed(1)}%`;
+  if (shareAppBar) shareAppBar.style.width = `${appShare.toFixed(1)}%`;
+
+  // Recaudación Congestion Pricing (solo flota comercial TLC)
+  const revTotalEl = document.getElementById("rev-total");
+  const revSubEl = document.getElementById("rev-sub");
+  const revTaxiBar = document.getElementById("rev-taxi-bar");
+  const revAppBar = document.getElementById("rev-app-bar");
+  const revTaxiLbl = document.getElementById("rev-taxi-label");
+  const revAppLbl = document.getElementById("rev-app-label");
+
+  if (!is2025) {
+    if (revTotalEl) revTotalEl.textContent = "$0";
+    if (revSubEl) revSubEl.textContent = "Sin peaje vigente en 2024";
+    if (revTaxiBar) revTaxiBar.style.width = "0%";
+    if (revAppBar) revAppBar.style.width = "0%";
+    if (revTaxiLbl) revTaxiLbl.textContent = "Taxis: $0";
+    if (revAppLbl) revAppLbl.textContent = "Apps: $0";
+  } else {
+    const revTaxi =
+      (taxiSeg?.["2025"]?.recaudacion_cbd_total_usd ?? 0) +
+      (taxiRest?.["2025"]?.recaudacion_cbd_total_usd ?? 0);
+    const revApp =
+      (appSeg?.["2025"]?.recaudacion_cbd_total_usd ?? 0) +
+      (appRest?.["2025"]?.recaudacion_cbd_total_usd ?? 0);
+    const revTotal = revTaxi + revApp;
+    const dayFraction = Math.max(0.05, Math.min(1, state.simMinutes / 1440));
+    const shownTotal = revTotal * dayFraction;
+    const shownTaxi = revTaxi * dayFraction;
+    const shownApp = revApp * dayFraction;
+    const taxiPct = revTotal > 0 ? (revTaxi / revTotal) * 100 : 0;
+
+    if (revTotalEl) revTotalEl.textContent = `$${(shownTotal / 1_000_000).toFixed(2)}M`;
+    if (revSubEl) {
+      revSubEl.textContent = `Taxis ($0.75) + Apps ($1.50) · ${Math.round(dayFraction * 100)}% del día (anual $${(revTotal / 1_000_000).toFixed(2)}M)`;
+    }
+    if (revTaxiBar) revTaxiBar.style.width = `${taxiPct.toFixed(1)}%`;
+    if (revAppBar) revAppBar.style.width = `${(100 - taxiPct).toFixed(1)}%`;
+    if (revTaxiLbl) revTaxiLbl.textContent = `Taxis: $${(shownTaxi / 1_000_000).toFixed(2)}M`;
+    if (revAppLbl) revAppLbl.textContent = `Apps: $${(shownApp / 1_000_000).toFixed(2)}M`;
+  }
+}
+
+function applyWeatherScenario(key) {
+  const sc = WEATHER_SCENARIOS[key];
+  if (!sc) return;
+  activeWeather = key;
+
+  const iconEl = document.getElementById("weather-icon");
+  const lblEl = document.getElementById("weather-label");
+  const metaEl = document.getElementById("weather-meta");
+  if (iconEl) iconEl.textContent = sc.icon;
+  if (lblEl) lblEl.textContent = sc.label;
+  if (metaEl) metaEl.textContent = `${sc.temp} · ${sc.precip} · Bici ${Math.round(sc.bikeFactor * 100)}%`;
+
+  document.querySelectorAll("[data-weather]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.weather === key);
+  });
+
+  if (typeof TrafficSimulation !== "undefined") {
+    TrafficSimulation.weatherBikeFactor = sc.bikeFactor;
+  }
 }
 
 function setPlaying(nextState) {
@@ -625,6 +770,17 @@ function setPlaying(nextState) {
   }
 }
 
+/**
+ * Factor visual suavizado acoplado al selector de velocidad (simSpeed).
+ */
+function getVisualSpeedFactor(simSpeed) {
+  if (simSpeed >= 8) return 3.0;
+  if (simSpeed >= 4) return 2.2;
+  if (simSpeed >= 2) return 1.6;
+  if (simSpeed >= 1) return 1.0;
+  return 0.7;
+}
+
 function tickSimulation(now) {
   if (!state.isPlaying) return;
   if (state.lastFrameTime !== null) {
@@ -633,8 +789,7 @@ function tickSimulation(now) {
       dtSeconds * SIM_CONFIG.simMinutesPerRealSecondAt1x * state.speed;
     state.simMinutes = (state.simMinutes + deltaMinutes) % 1440;
     updateTimeUI();
-    // Velocidad visual desacoplada de 0.5x/1x/2x: usa dtSeconds real
-    ParticleOverlay.update(dtSeconds);
+    ParticleOverlay.update(dtSeconds, getVisualSpeedFactor(state.speed));
   }
   state.lastFrameTime = now;
   requestAnimationFrame(tickSimulation);
@@ -716,6 +871,46 @@ function bindControls() {
       setPlaying(!state.isPlaying);
     }
   });
+
+  // Panel móvil colapsable de Capas / Leyenda
+  const mobileLayersBtn = document.getElementById("btn-mobile-layers");
+  const mobileCloseBtn = document.getElementById("btn-close-mobile-layers");
+  const legendPanel = document.getElementById("hud-legend-panel");
+  if (mobileLayersBtn && legendPanel) {
+    mobileLayersBtn.addEventListener("click", () => {
+      const open = legendPanel.classList.toggle("mobile-open");
+      mobileLayersBtn.setAttribute("aria-expanded", String(open));
+    });
+  }
+  if (mobileCloseBtn && legendPanel && mobileLayersBtn) {
+    mobileCloseBtn.addEventListener("click", () => {
+      legendPanel.classList.remove("mobile-open");
+      mobileLayersBtn.setAttribute("aria-expanded", "false");
+    });
+  }
+
+  // Toggle panel KPIs
+  const btnToggleKpi = document.getElementById("btn-toggle-kpi");
+  const kpiPanel = document.getElementById("kpi-panel");
+  if (btnToggleKpi && kpiPanel) {
+    btnToggleKpi.addEventListener("click", () => {
+      const isMobile = window.matchMedia("(max-width: 768px)").matches;
+      if (isMobile) {
+        const open = kpiPanel.classList.toggle("mobile-open");
+        btnToggleKpi.setAttribute("aria-expanded", String(open));
+      } else {
+        const nextHidden = !kpiPanel.hidden;
+        kpiPanel.hidden = nextHidden;
+        btnToggleKpi.setAttribute("aria-expanded", String(!nextHidden));
+      }
+    });
+  }
+
+  // Escenarios climáticos
+  document.querySelectorAll("[data-weather]").forEach((btn) => {
+    btn.addEventListener("click", () => applyWeatherScenario(btn.dataset.weather));
+  });
+  applyWeatherScenario("dry");
 }
 
 document.addEventListener("DOMContentLoaded", () => {

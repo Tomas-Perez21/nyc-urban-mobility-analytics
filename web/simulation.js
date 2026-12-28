@@ -168,6 +168,7 @@ const TrafficSimulation = {
   particles: [],
   spawnAcc: { car: 0, taxi: 0, app: 0, bus: 0, bike: 0 },
   pulsePhase: 0,
+  weatherBikeFactor: 1.0,
   // Grafo real OpenStreetMap
   graphReady: false,
   graphNodes: [],      // [[lat, lng], ...]
@@ -591,7 +592,7 @@ const TrafficSimulation = {
     this.render();
   },
 
-  update(dtSeconds) {
+  update(dtSeconds, visualFactor = 1.0) {
     if (dtSeconds <= 0) return;
     this.pulsePhase += dtSeconds * 2.0;
 
@@ -608,7 +609,7 @@ const TrafficSimulation = {
     const appTarget = this.getAppsNormalized(hour, year) * this.maxParticles.app;
     const busTarget = this.getBusNormalized(hour, year) * this.maxParticles.bus;
     const bikeNorm = this.getBikeNormalized(hour, year);
-    const bikeTotalNorm = bikeNorm.member + bikeNorm.casual;
+    const bikeTotalNorm = (bikeNorm.member + bikeNorm.casual) * this.weatherBikeFactor;
     const bikeTarget = Math.min(this.maxParticles.bike, bikeTotalNorm * 40);
 
     const trySpawn = (mode, target, rateFactor, spawnFn) => {
@@ -634,9 +635,10 @@ const TrafficSimulation = {
     });
 
     const fadeEdge = 0.0038;
+    const moveDt = dtSeconds * visualFactor;
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
-      p.dist += p.speed * dtSeconds;
+      p.dist += p.speed * moveDt;
 
       const remaining = p.totalLen - p.dist;
       if (p.dist < fadeEdge) {
