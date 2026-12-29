@@ -70,7 +70,32 @@ Se estimó un modelo DiD diario para Yellow Taxis (`2024-01-01` a `2025-12-31`, 
 
 ---
 
-## 5. Reproducibilidad
+## 5. Resultados Econométricos Complementarios (`data/processed/did_model_results_2024_2025.csv`)
+
+| Modelo | Estimador clave | Valor | p-value | Notas |
+| :--- | :--- | ---: | ---: | :--- |
+| **DiD diario Yellow Taxis** | `cbd_x_post` | `-0,1909` | `< 0,0001` | `R² = 0,9795` |
+| **Pre-trends 2024 (abr–dic)** | Coefs. mensuales | No significativos | `> 0,19` | Divergencia concentrada en mar 2024 |
+| **DDD mensual Apps (FHVHV)** | `cbd:post` | `-0,0837` | `0,0022` | Contracción relativa en el CBD |
+| **DiD cuota Yellow Taxi** | Efecto en cuota | `+2,28 p.p.` | `< 0,0001` | IC 95%: `+1,48` a `+3,09 p.p.` |
+
+### Limitaciones explícitas de los datos
+* **MTA Bridges & Tunnels (`qzve-kjga`):** solo cubre hasta **`2025-04-12`**, mezcla cruces fuera del CBD y **no incluye los túneles Holland ni Lincoln** (Port Authority). No se proyecta mayo–diciembre con factores de Q1.
+* **Colectivos MTA:** el crecimiento en Manhattan (`+7,19%`) es prácticamente idéntico al del resto de la ciudad (`+7,33%`), por lo que no es exclusivo del CBD.
+
+---
+
+## 6. Simulador Web Interactivo (v3.0)
+
+Disponible en `https://tomas-perez21.github.io/nyc-urban-mobility-analytics/web/`:
+* **Mapa dark mode** sobre OpenStreetMap con límites de cámara centrados en el CBD y los 8 accesos principales.
+* **Rutas reales dirigidas (`oneway`)** extraídas de Overpass API (`web/data/cbd_road_graph.json`) para todos los modos (autos, yellow taxis, apps, colectivos y Citi Bike).
+* **Control temporal completo** (hora `00:00`–`23:59`, mes `Ene–Dic`, año `2024` vs. `2025` y velocidad acoplada visualmente).
+* **Panel de KPIs en vivo, clima y recaudación TLC** (`$0` en 2024; `$148,99M` anuales acumulados en 2025, con *bottom sheet* responsive en móvil).
+
+---
+
+## 7. Reproducibilidad
 
 Orden de ejecución de los scripts principales en `src/`:
 1. `python src/annual_taxi_vs_apps_cbd.py` — Genera `data/processed/annual_taxi_vs_apps_2024_2025.csv`.

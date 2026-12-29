@@ -295,10 +295,13 @@ const state = {
   isPlaying: false,
   speed: SIM_CONFIG.initialSpeed,
   year: SIM_CONFIG.initialYear,
+  month: 1,
   simData: null,
   dataSourceMode: "loading",
   lastFrameTime: null,
 };
+
+const MONTH_NAMES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 
 let map;
 let cbdPolygonLayer;
@@ -610,14 +613,6 @@ function updateTimeUI() {
   updateKpiPanel();
 }
 
-const WEATHER_SCENARIOS = {
-  dry: { icon: "☀️", label: "Seco / Templado", temp: "14.6°C", precip: "0.1 mm", bikeFactor: 1.0 },
-  cold: { icon: "🥶", label: "Frío < 0°C", temp: "-3.0°C", precip: "1.2 mm", bikeFactor: 0.43 },
-  rain: { icon: "🌧️", label: "Lluvia / Nieve", temp: "10.0°C", precip: "7.7 mm", bikeFactor: 0.70 },
-};
-
-let activeWeather = "dry";
-
 function formatShortNum(n) {
   if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(2)}B`;
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
@@ -672,7 +667,16 @@ function updateKpiPanel() {
   if (elBike) elBike.textContent = formatShortNum(bikeVal);
   if (elTransit) elTransit.textContent = formatShortNum(subVal + busVal);
   if (elCar) elCar.textContent = formatShortNum(carVal);
-  if (estBadge) estBadge.hidden = !is2025;
+  if (estBadge) {
+    const postQ1 = is2025 && state.month >= 5;
+    estBadge.hidden = !is2025;
+    estBadge.textContent = postQ1
+      ? "Ref. 2024 (datos reales hasta 12/04/2025)"
+      : "Real Q1 (01/01–12/04)";
+  }
+
+  const sheetLbl = document.getElementById("sheet-period-label");
+  if (sheetLbl) sheetLbl.textContent = `${MONTH_NAMES[state.month - 1]} ${state.year}`;
 
   setYoyEl("kpi-taxi-yoy", taxiSeg?.yoy_viajes_pct, is2025);
   setYoyEl("kpi-app-yoy", appSeg?.yoy_viajes_pct, is2025);
@@ -714,42 +718,114 @@ function updateKpiPanel() {
       (appSeg?.["2025"]?.recaudacion_cbd_total_usd ?? 0) +
       (appRest?.["2025"]?.recaudacion_cbd_total_usd ?? 0);
     const revTotal = revTaxi + revApp;
-    const dayFraction = Math.max(0.05, Math.min(1, state.simMinutes / 1440));
-    const shownTotal = revTotal * dayFraction;
-    const shownTaxi = revTaxi * dayFraction;
-    const shownApp = revApp * dayFraction;
-    const taxiPct = revTotal > 0 ? (revTaxi / revTotal) * 100 : 0;
+    // Recaudación acumulada hasta el mes seleccionado usando datos mensuales reales
+    const monthly = data.annual_kpis.taxi_vs_apps?.monthly || [];
+    let cumTaxi = 0;
+    let cumApp = 0;
+    for (let i = 0; i < monthly.length; i++) {
+      const r = monthly[i];
+      if (r.anio === 2025 && r.mes <= state.month) {
+        if (r.modo === "Yellow_Taxi") cumTaxi += r.recaudacion_cbd_total_usd || 0;
+        else if (r.modo === "Apps_FHVHV") cumApp += r.recaudacion_cbd_total_usd || 0;
+      }
+    }
+    const shownTotal = cumTaxi + cumApp;
+    const revAnnual = revTaxi + revApp;
+    const taxiPct = shownTotal > 0 ? (cumTaxi / shownTotal) * 100 : (revAnnual > 0 ? (revTaxi / revAnnual) * 100 : 0);
 
     if (revTotalEl) revTotalEl.textContent = `$${(shownTotal / 1_000_000).toFixed(2)}M`;
     if (revSubEl) {
-      revSubEl.textContent = `Taxis ($0.75) + Apps ($1.50) · ${Math.round(dayFraction * 100)}% del día (anual $${(revTotal / 1_000_000).toFixed(2)}M)`;
+      revSubEl.textContent = `Acum. Ene–${MONTH_NAMES[state.month - 1]} 2025 (anual $${(revAnnual / 1_000_000).toFixed(2)}M)`;
     }
     if (revTaxiBar) revTaxiBar.style.width = `${taxiPct.toFixed(1)}%`;
     if (revAppBar) revAppBar.style.width = `${(100 - taxiPct).toFixed(1)}%`;
-    if (revTaxiLbl) revTaxiLbl.textContent = `Taxis: $${(shownTaxi / 1_000_000).toFixed(2)}M`;
-    if (revAppLbl) revAppLbl.textContent = `Apps: $${(shownApp / 1_000_000).toFixed(2)}M`;
+    if (revTaxiLbl) revTaxiLbl.textContent = `Taxis: $${(cumTaxi / 1_000_000).toFixed(2)}M`;
+    if (revAppLbl) revAppLbl.textContent = `Apps: $${(cumApp / 1_000_000).toFixed(2)}M`;
+  }
+
+  // Actualizar widget de clima según el mes/año y escenario activo (relativo al mes)
+  updateWeatherWidget();
+}
+
+let weatherMonthlyData = null;
+let activeWeather = "real";
+
+async function loadWeatherMonthlyScenarios() {
+  try {
+    const res = await fetch("./data/weather_monthly_scenarios.json", { cache: "no-cache" });
+    if (res.ok) {
+      weatherMonthlyData = await res.json();
+      updateWeatherWidget();
+    }
+  } catch {
+    // Si falla el fetch, se mantiene el fallback mensual desde simData
+  }
+}
+
+function updateWeatherWidget() {
+  const iconEl = document.getElementById("weather-icon");
+  const lblEl = document.getElementById("weather-label");
+  const metaEl = document.getElementById("weather-meta");
+  const key = `${state.year}-${String(state.month).padStart(2, "0")}`;
+  const mScenarios = weatherMonthlyData?.[key];
+
+  let icon = "🌤️";
+  let title = `Real (${MONTH_NAMES[state.month - 1]} ${state.year})`;
+  let temp = null;
+  let precip = null;
+  let snow = 0;
+  let bikeFactor = 1.0;
+
+  if (mScenarios && mScenarios[activeWeather]) {
+    const sc = mScenarios[activeWeather];
+    temp = sc.temp;
+    precip = sc.precip;
+    snow = sc.snow || 0;
+    bikeFactor = sc.bike_ratio ?? 1.0;
+
+    if (activeWeather === "real") {
+      icon = snow >= 0.5 ? "❄️" : precip >= 4 ? "🌧️" : temp < 3 ? "🥶" : "🌤️";
+      title = `Real (${MONTH_NAMES[state.month - 1]} ${state.year})`;
+    } else if (activeWeather === "dry") {
+      icon = "☀️";
+      title = `Seco / Templado (${sc.days}d)`;
+    } else if (activeWeather === "cold") {
+      icon = temp <= 0 ? "❄️" : "🥶";
+      title = `Día más fresco (P10)`;
+    } else if (activeWeather === "rain") {
+      icon = snow >= 0.5 ? "🌨️" : "🌧️";
+      title = `Días con lluvia (${sc.days}d)`;
+    }
+  } else {
+    const wMonth = state.simData?.annual_kpis?.subway_and_bike?.monthly?.find(
+      (m) => m.anio === state.year && m.mes === state.month
+    );
+    if (wMonth) {
+      temp = wMonth.temp_media_c;
+      precip = wMonth.precipitacion_mm;
+      snow = wMonth.nieve_cm;
+      icon = snow >= 5 ? "❄️" : temp < 2 ? "🥶" : precip >= 120 ? "🌧️" : "🌤️";
+    }
+  }
+
+  if (iconEl) iconEl.textContent = icon;
+  if (lblEl) lblEl.textContent = title;
+  if (metaEl && temp !== null) {
+    metaEl.textContent = `${temp.toFixed(1)}°C · ${precip.toFixed(1)}mm · Bici ${Math.round(bikeFactor * 100)}%`;
+  }
+
+  document.querySelectorAll("[data-weather]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.weather === activeWeather);
+  });
+
+  if (typeof TrafficSimulation !== "undefined") {
+    TrafficSimulation.weatherBikeFactor = bikeFactor;
   }
 }
 
 function applyWeatherScenario(key) {
-  const sc = WEATHER_SCENARIOS[key];
-  if (!sc) return;
   activeWeather = key;
-
-  const iconEl = document.getElementById("weather-icon");
-  const lblEl = document.getElementById("weather-label");
-  const metaEl = document.getElementById("weather-meta");
-  if (iconEl) iconEl.textContent = sc.icon;
-  if (lblEl) lblEl.textContent = sc.label;
-  if (metaEl) metaEl.textContent = `${sc.temp} · ${sc.precip} · Bici ${Math.round(sc.bikeFactor * 100)}%`;
-
-  document.querySelectorAll("[data-weather]").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.weather === key);
-  });
-
-  if (typeof TrafficSimulation !== "undefined") {
-    TrafficSimulation.weatherBikeFactor = sc.bikeFactor;
-  }
+  updateWeatherWidget();
 }
 
 function setPlaying(nextState) {
@@ -842,6 +918,7 @@ function bindControls() {
   yearButtons.forEach((btn) => {
     btn.addEventListener("click", () => {
       state.year = Number(btn.dataset.year);
+      activeWeather = "real";
       yearButtons.forEach((b) => b.classList.toggle("active", b === btn));
       updateTimeUI();
       ParticleOverlay.renderFrame();
@@ -906,11 +983,39 @@ function bindControls() {
     });
   }
 
-  // Escenarios climáticos
+  // Selector de Mes (Ene–Dic)
+  const monthSelect = document.getElementById("month-select");
+  if (monthSelect) {
+    monthSelect.addEventListener("change", (e) => {
+      state.month = Number(e.target.value);
+      activeWeather = "real";
+      updateTimeUI();
+      ParticleOverlay.renderFrame();
+    });
+  }
+
+  // Escenarios climáticos relativos al mes seleccionado
   document.querySelectorAll("[data-weather]").forEach((btn) => {
     btn.addEventListener("click", () => applyWeatherScenario(btn.dataset.weather));
   });
-  applyWeatherScenario("dry");
+  loadWeatherMonthlyScenarios();
+  applyWeatherScenario("real");
+
+  // Botón móvil KPIs (bottom sheet)
+  const mobileKpisBtn = document.getElementById("btn-mobile-kpis");
+  const mobileCloseKpisBtn = document.getElementById("btn-close-mobile-kpis");
+  if (mobileKpisBtn && kpiPanel) {
+    mobileKpisBtn.addEventListener("click", () => {
+      const open = kpiPanel.classList.toggle("mobile-open");
+      mobileKpisBtn.setAttribute("aria-expanded", String(open));
+    });
+  }
+  if (mobileCloseKpisBtn && kpiPanel && mobileKpisBtn) {
+    mobileCloseKpisBtn.addEventListener("click", () => {
+      kpiPanel.classList.remove("mobile-open");
+      mobileKpisBtn.setAttribute("aria-expanded", "false");
+    });
+  }
 }
 
 document.addEventListener("DOMContentLoaded", () => {

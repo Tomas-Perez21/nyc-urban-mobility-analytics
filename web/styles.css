@@ -210,10 +210,29 @@ body {
   border-radius: 2px;
 }
 
-/* Botón móvil para abrir/cerrar leyenda y capas (oculto en escritorio) */
+/* Botones móviles (ocultos en escritorio) */
+.mobile-top-actions,
+.mobile-sheet-header,
 .mobile-layers-btn,
 .mobile-close-btn {
   display: none;
+}
+
+.month-select {
+  background: rgba(15, 23, 42, 0.85);
+  color: var(--text-primary);
+  border: 1px solid var(--panel-border);
+  border-radius: 7px;
+  padding: 4px 6px;
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  outline: none;
+}
+
+.month-select:focus {
+  border-color: var(--accent-active);
 }
 
 .hud-right-stack {
@@ -743,11 +762,17 @@ body {
 }
 
 @media (max-width: 768px) {
-  .mobile-layers-btn {
+  .mobile-top-actions {
     position: fixed;
     top: 12px;
     left: 12px;
     z-index: 620;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .mobile-layers-btn {
     display: inline-flex;
     align-items: center;
     padding: 6px 12px;
@@ -794,17 +819,49 @@ body {
   }
 
   .hud-right-stack {
-    top: 12px;
-    right: 12px;
-    max-width: 210px;
+    top: auto;
+    right: 0;
+    left: 0;
+    bottom: 0;
+    max-width: 100%;
+    align-items: stretch;
+    pointer-events: none;
+  }
+
+  .hud-top-right,
+  .weather-widget {
+    display: none;
   }
 
   .kpi-panel {
     display: none;
+    position: fixed;
+    left: 10px;
+    right: 10px;
+    bottom: 62px;
+    z-index: 660;
+    width: auto;
+    max-height: 62vh;
+    overflow-y: auto;
+    background: rgba(13, 18, 28, 0.86);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    pointer-events: auto;
   }
 
   .kpi-panel.mobile-open {
     display: block;
+  }
+
+  .mobile-sheet-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.76rem;
+    color: #e2e8f0;
+    margin-bottom: 8px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--panel-border);
   }
 
   .control-bar {
@@ -815,7 +872,7 @@ body {
   }
 
   #time-slider {
-    width: 140px;
+    width: 120px;
   }
 
   .divider {

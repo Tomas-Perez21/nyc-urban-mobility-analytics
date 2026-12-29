@@ -21,16 +21,27 @@
   <!-- Capa Canvas superpuesta para partículas animadas (Paso 2) -->
   <canvas id="sim-canvas" aria-hidden="true"></canvas>
 
-  <!-- Encabezado y leyenda flotante (superior izquierda) -->
-  <button
-    id="btn-mobile-layers"
-    class="mobile-layers-btn"
-    type="button"
-    aria-expanded="false"
-    aria-controls="hud-legend-panel"
-  >
-    Capas
-  </button>
+  <!-- Botones móviles compactos: Capas + KPIs (ocultos en escritorio) -->
+  <div class="mobile-top-actions">
+    <button
+      id="btn-mobile-layers"
+      class="mobile-layers-btn"
+      type="button"
+      aria-expanded="false"
+      aria-controls="hud-legend-panel"
+    >
+      Capas
+    </button>
+    <button
+      id="btn-mobile-kpis"
+      class="mobile-layers-btn"
+      type="button"
+      aria-expanded="false"
+      aria-controls="kpi-panel"
+    >
+      KPIs
+    </button>
+  </div>
 
   <header class="hud-panel hud-top-left" id="hud-legend-panel">
     <div class="hud-title-row">
@@ -125,6 +136,10 @@
 
     <!-- Panel compacto de KPIs en vivo y recaudación Congestion Pricing -->
     <section class="hud-panel kpi-panel" id="kpi-panel" aria-label="Indicadores en vivo">
+      <div class="mobile-sheet-header">
+        <span>Indicadores · <strong id="sheet-period-label">Ene 2025</strong></span>
+        <button id="btn-close-mobile-kpis" class="mobile-close-btn" type="button" aria-label="Cerrar KPIs">&times;</button>
+      </div>
       <div class="kpi-grid">
         <div class="kpi-card">
           <div class="kpi-label">Yellow Taxis (CBD)</div>
@@ -160,9 +175,9 @@
             <span
               class="est-badge"
               id="kpi-car-est"
-              title="Proyección mayo–diciembre 2025 basada en el Q1 like-for-like (01-01 al 12-04), alineado por día de semana para evitar ruido de año bisiesto."
+              title="Los datos reales de MTA Bridges &amp; Tunnels (qzve-kjga) llegan hasta el 12/04/2025. No se proyecta mayo–diciembre con factores de Q1; la animación usa la curva base real de 2024 como referencia estacional."
             >
-              ~Estimado (base Q1)
+              Ref. 2024 (datos reales hasta 12/04/2025)
             </span>
           </div>
           <div class="kpi-val-row">
@@ -212,9 +227,10 @@
         </div>
       </div>
       <div class="weather-pills" role="group" aria-label="Alternar escenario climático">
-        <button type="button" class="weather-pill active" data-weather="dry" title="Seco / Templado">Seco</button>
-        <button type="button" class="weather-pill" data-weather="cold" title="Frío < 0°C">Frío</button>
-        <button type="button" class="weather-pill" data-weather="rain" title="Lluvia / Nieve">Lluvia</button>
+        <button type="button" class="weather-pill active" data-weather="real" title="Promedio mensual real">Real</button>
+        <button type="button" class="weather-pill" data-weather="dry" title="Días secos (< 1 mm) del mes">Seco</button>
+        <button type="button" class="weather-pill" data-weather="cold" title="Día más fresco del mes (P10)">Frío</button>
+        <button type="button" class="weather-pill" data-weather="rain" title="Días con lluvia (≥ 1 mm) del mes">Lluvia</button>
       </div>
     </aside>
   </div>
@@ -270,11 +286,26 @@
 
     <div class="divider"></div>
 
-    <!-- Toggle Año 2024 vs 2025 -->
+    <!-- Toggle Año 2024 vs 2025 + Selector de Mes -->
     <div class="segmented-group year-toggle" role="group" aria-label="Año de comparación">
       <button type="button" class="seg-btn" data-year="2024">2024</button>
       <button type="button" class="seg-btn active" data-year="2025">2025</button>
     </div>
+
+    <select id="month-select" class="month-select" aria-label="Seleccionar mes">
+      <option value="1">Ene</option>
+      <option value="2">Feb</option>
+      <option value="3">Mar</option>
+      <option value="4">Abr</option>
+      <option value="5">May</option>
+      <option value="6">Jun</option>
+      <option value="7">Jul</option>
+      <option value="8">Ago</option>
+      <option value="9">Sep</option>
+      <option value="10">Oct</option>
+      <option value="11">Nov</option>
+      <option value="12">Dic</option>
+    </select>
 
     <div class="divider"></div>
 
