@@ -295,7 +295,7 @@ const state = {
   isPlaying: false,
   speed: SIM_CONFIG.initialSpeed,
   year: SIM_CONFIG.initialYear,
-  month: 1,
+  month: "all", // "all" o 1..12
   simData: null,
   dataSourceMode: "loading",
   lastFrameTime: null,
@@ -637,6 +637,7 @@ function updateKpiPanel() {
   const data = state.simData;
   if (!data?.annual_kpis) return;
   const is2025 = state.year === 2025;
+  const isAllYear = state.month === "all";
   const yrKey = is2025 ? "2025" : "2024";
 
   const seg = data.annual_kpis.taxi_vs_apps?.by_segment || {};
@@ -647,13 +648,91 @@ function updateKpiPanel() {
   const subBike = data.annual_kpis.subway_and_bike;
   const busMht = data.hourly_profiles?.mta_bus?.totals?.manhattan;
   const btTotals = data.hourly_profiles?.bridges_tunnels?.totals?.combined;
+  const monthlyTaxiApps = data.annual_kpis.taxi_vs_apps?.monthly || [];
+  const monthlySubBike = subBike?.monthly || [];
 
-  const taxiVal = taxiSeg?.[yrKey]?.total_viajes ?? 0;
-  const appVal = appSeg?.[yrKey]?.total_viajes ?? 0;
-  const bikeVal = subBike?.annual?.[yrKey]?.viajes_bici_total ?? 0;
-  const subVal = subBike?.annual?.[yrKey]?.pasajeros_subte ?? 0;
-  const busVal = is2025 ? (busMht?.ridership_2025 ?? 0) : (busMht?.ridership_2024 ?? 0);
-  const carVal = is2025 ? (btTotals?.vehicles_2025 ?? 0) : (btTotals?.vehicles_2024 ?? 0);
+  const getPctYoY = (v25, v24) => (v24 > 0 ? ((v25 - v24) / v24) * 100 : null);
+
+  let taxiVal = 0;
+  let appVal = 0;
+  let bikeVal = 0;
+  let subVal = 0;
+  let busVal = 0;
+  let carVal = 0;
+  let taxiYoy = taxiSeg?.yoy_viajes_pct;
+  let appYoy = appSeg?.yoy_viajes_pct;
+  let bikeYoy = subBike?.yoy_pct?.viajes_bici_total;
+  let transitYoy = subBike?.yoy_pct?.pasajeros_subte;
+  let carYoy = btTotals?.yoy_pct;
+  let carYoyTextOverride = null;
+  let carBadgeText = "Ref. 2024 (datos reales hasta 12/04/2025)";
+  let showCarBadge = is2025;
+  let bikeEstSuffix = "";
+
+  if (isAllYear) {
+    taxiVal = taxiSeg?.[yrKey]?.total_viajes ?? 0;
+    appVal = appSeg?.[yrKey]?.total_viajes ?? 0;
+    bikeVal = subBike?.annual?.[yrKey]?.viajes_bici_total ?? 0;
+    subVal = subBike?.annual?.[yrKey]?.pasajeros_subte ?? 0;
+    busVal = is2025 ? (busMht?.ridership_2025 ?? 0) : (busMht?.ridership_2024 ?? 0);
+    carVal = is2025 ? (btTotals?.vehicles_2025 ?? 0) : (btTotals?.vehicles_2024 ?? 0);
+  } else {
+    const m = Number(state.month);
+    const findTaxiApp = (anio, modo) =>
+      monthlyTaxiApps.find(
+        (r) => r.anio === anio && r.mes === m && r.modo === modo && r.segmento === "CBD_Tarifado"
+      )?.total_viajes ?? 0;
+
+    const taxi24 = findTaxiApp(2024, "Yellow_Taxi");
+    const taxi25 = findTaxiApp(2025, "Yellow_Taxi");
+    const app24 = findTaxiApp(2024, "Apps_FHVHV");
+    const app25 = findTaxiApp(2025, "Apps_FHVHV");
+    taxiVal = is2025 ? taxi25 : taxi24;
+    appVal = is2025 ? app25 : app24;
+    taxiYoy = getPctYoY(taxi25, taxi24);
+    appYoy = getPctYoY(app25, app24);
+
+    const sb24 = monthlySubBike.find((r) => r.anio === 2024 && r.mes === m);
+    const sb25 = monthlySubBike.find((r) => r.anio === 2025 && r.mes === m);
+    const bike24 = sb24?.viajes_bici_total ?? 0;
+    const bike25 = sb25?.viajes_bici_total ?? 0;
+    const sub24 = sb24?.pasajeros_subte ?? 0;
+    const sub25 = sb25?.pasajeros_subte ?? 0;
+
+    bikeVal = is2025 ? bike25 : bike24;
+    // Override climático activo sobre Citi Bike
+    if (activeWeather !== "real") {
+      const factor = (typeof TrafficSimulation !== "undefined" ? TrafficSimulation.weatherBikeFactor : 1.0);
+      bikeVal = Math.round(bikeVal * factor);
+      bikeEstSuffix = " ~Est. diario";
+    }
+    bikeYoy = getPctYoY(bike25, bike24);
+
+    // Bus Manhattan prorrateado mensualmente sobre el total anual
+    const bus24M = (busMht?.ridership_2024 ?? 0) / 12;
+    const bus25M = (busMht?.ridership_2025 ?? 0) / 12;
+    subVal = is2025 ? sub25 : sub24;
+    busVal = is2025 ? bus25M : bus24M;
+    transitYoy = getPctYoY(sub25 + bus25M, sub24 + bus24M);
+
+    // 5.ª tarjeta: Autos particulares (8 portales / B&T qzve-kjga)
+    const btQ1Days = [31, 28, 31, 12]; // 102 días en 2025
+    const bt24Base = btTotals?.vehicles_2024 ?? 0;
+    const bt25Base = btTotals?.vehicles_2025 ?? 0;
+    if (m <= 4) {
+      const share = btQ1Days[m - 1] / 102;
+      carVal = (is2025 ? bt25Base : bt24Base) * share;
+      carYoy = btTotals?.yoy_pct;
+      showCarBadge = m === 4;
+      carBadgeText = "Parcial 01–12 Abr";
+    } else {
+      // Mayo–Diciembre: solo referencia 2024 sin inventar proyecciones
+      carVal = (bt24Base / 102) * 30.4;
+      showCarBadge = true;
+      carBadgeText = "Ref. 2024 (sin datos B&T 2025)";
+      carYoyTextOverride = is2025 ? "N/D" : null;
+    }
+  }
 
   const elTaxi = document.getElementById("kpi-taxi-val");
   const elApp = document.getElementById("kpi-app-val");
@@ -661,28 +740,35 @@ function updateKpiPanel() {
   const elTransit = document.getElementById("kpi-transit-val");
   const elCar = document.getElementById("kpi-car-val");
   const estBadge = document.getElementById("kpi-car-est");
+  const carYoyEl = document.getElementById("kpi-car-yoy");
 
   if (elTaxi) elTaxi.textContent = formatShortNum(taxiVal);
   if (elApp) elApp.textContent = formatShortNum(appVal);
-  if (elBike) elBike.textContent = formatShortNum(bikeVal);
+  if (elBike) elBike.textContent = `${formatShortNum(bikeVal)}${bikeEstSuffix}`;
   if (elTransit) elTransit.textContent = formatShortNum(subVal + busVal);
   if (elCar) elCar.textContent = formatShortNum(carVal);
   if (estBadge) {
-    const postQ1 = is2025 && state.month >= 5;
-    estBadge.hidden = !is2025;
-    estBadge.textContent = postQ1
-      ? "Ref. 2024 (datos reales hasta 12/04/2025)"
-      : "Real Q1 (01/01–12/04)";
+    estBadge.hidden = !showCarBadge;
+    estBadge.textContent = carBadgeText;
   }
 
   const sheetLbl = document.getElementById("sheet-period-label");
-  if (sheetLbl) sheetLbl.textContent = `${MONTH_NAMES[state.month - 1]} ${state.year}`;
+  if (sheetLbl) {
+    sheetLbl.textContent = isAllYear
+      ? `Todo ${state.year}`
+      : `${MONTH_NAMES[Number(state.month) - 1]} ${state.year}`;
+  }
 
-  setYoyEl("kpi-taxi-yoy", taxiSeg?.yoy_viajes_pct, is2025);
-  setYoyEl("kpi-app-yoy", appSeg?.yoy_viajes_pct, is2025);
-  setYoyEl("kpi-bike-yoy", subBike?.yoy_pct?.viajes_bici_total, is2025);
-  setYoyEl("kpi-transit-yoy", subBike?.yoy_pct?.pasajeros_subte, is2025);
-  setYoyEl("kpi-car-yoy", btTotals?.yoy_pct, is2025);
+  setYoyEl("kpi-taxi-yoy", taxiYoy, is2025);
+  setYoyEl("kpi-app-yoy", appYoy, is2025);
+  setYoyEl("kpi-bike-yoy", bikeYoy, is2025);
+  setYoyEl("kpi-transit-yoy", transitYoy, is2025);
+  if (carYoyTextOverride && carYoyEl) {
+    carYoyEl.textContent = carYoyTextOverride;
+    carYoyEl.className = "kpi-yoy flat";
+  } else {
+    setYoyEl("kpi-car-yoy", carYoy, is2025);
+  }
 
   // Cuota comercial CBD (Taxi vs Apps)
   const totalComm = Math.max(1, taxiVal + appVal);
@@ -718,13 +804,14 @@ function updateKpiPanel() {
       (appSeg?.["2025"]?.recaudacion_cbd_total_usd ?? 0) +
       (appRest?.["2025"]?.recaudacion_cbd_total_usd ?? 0);
     const revTotal = revTaxi + revApp;
-    // Recaudación acumulada hasta el mes seleccionado usando datos mensuales reales
+    // Recaudación acumulada hasta el mes seleccionado (o total anual si month === "all")
     const monthly = data.annual_kpis.taxi_vs_apps?.monthly || [];
+    const maxMonth = isAllYear ? 12 : Number(state.month);
     let cumTaxi = 0;
     let cumApp = 0;
     for (let i = 0; i < monthly.length; i++) {
       const r = monthly[i];
-      if (r.anio === 2025 && r.mes <= state.month) {
+      if (r.anio === 2025 && r.mes <= maxMonth) {
         if (r.modo === "Yellow_Taxi") cumTaxi += r.recaudacion_cbd_total_usd || 0;
         else if (r.modo === "Apps_FHVHV") cumApp += r.recaudacion_cbd_total_usd || 0;
       }
@@ -735,7 +822,9 @@ function updateKpiPanel() {
 
     if (revTotalEl) revTotalEl.textContent = `$${(shownTotal / 1_000_000).toFixed(2)}M`;
     if (revSubEl) {
-      revSubEl.textContent = `Acum. Ene–${MONTH_NAMES[state.month - 1]} 2025 (anual $${(revAnnual / 1_000_000).toFixed(2)}M)`;
+      revSubEl.textContent = isAllYear
+        ? `Total anual 2025 · Taxis ($0.75) + Apps ($1.50)`
+        : `Acum. Ene–${MONTH_NAMES[maxMonth - 1]} 2025 (anual $${(revAnnual / 1_000_000).toFixed(2)}M)`;
     }
     if (revTaxiBar) revTaxiBar.style.width = `${taxiPct.toFixed(1)}%`;
     if (revAppBar) revAppBar.style.width = `${(100 - taxiPct).toFixed(1)}%`;
@@ -766,11 +855,14 @@ function updateWeatherWidget() {
   const iconEl = document.getElementById("weather-icon");
   const lblEl = document.getElementById("weather-label");
   const metaEl = document.getElementById("weather-meta");
-  const key = `${state.year}-${String(state.month).padStart(2, "0")}`;
+  const weatherMonth = state.month === "all" ? 1 : Number(state.month);
+  const key = `${state.year}-${String(weatherMonth).padStart(2, "0")}`;
   const mScenarios = weatherMonthlyData?.[key];
 
   let icon = "🌤️";
-  let title = `Real (${MONTH_NAMES[state.month - 1]} ${state.year})`;
+  let title = state.month === "all"
+    ? `Real (Prom. ${state.year})`
+    : `Real (${MONTH_NAMES[weatherMonth - 1]} ${state.year})`;
   let temp = null;
   let precip = null;
   let snow = 0;
@@ -785,7 +877,9 @@ function updateWeatherWidget() {
 
     if (activeWeather === "real") {
       icon = snow >= 0.5 ? "❄️" : precip >= 4 ? "🌧️" : temp < 3 ? "🥶" : "🌤️";
-      title = `Real (${MONTH_NAMES[state.month - 1]} ${state.year})`;
+      title = state.month === "all"
+        ? `Real (Ref. ${state.year})`
+        : `Real (${MONTH_NAMES[weatherMonth - 1]} ${state.year})`;
     } else if (activeWeather === "dry") {
       icon = "☀️";
       title = `Seco / Templado (${sc.days}d)`;
@@ -826,6 +920,7 @@ function updateWeatherWidget() {
 function applyWeatherScenario(key) {
   activeWeather = key;
   updateWeatherWidget();
+  updateKpiPanel();
 }
 
 function setPlaying(nextState) {
@@ -983,11 +1078,11 @@ function bindControls() {
     });
   }
 
-  // Selector de Mes (Ene–Dic)
+  // Selector de Mes ("all" = Todo el año, o 1..12)
   const monthSelect = document.getElementById("month-select");
   if (monthSelect) {
     monthSelect.addEventListener("change", (e) => {
-      state.month = Number(e.target.value);
+      state.month = e.target.value === "all" ? "all" : Number(e.target.value);
       activeWeather = "real";
       updateTimeUI();
       ParticleOverlay.renderFrame();
